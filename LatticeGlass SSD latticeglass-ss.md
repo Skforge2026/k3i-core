@@ -1,4 +1,4 @@
-## 0. Ehrliche Einordnung & Abgrenzung zu 3D XPoint (Intel Optane)
+## 0.Einordnung & Abgrenzung zu 3D XPoint (Intel Optane)
 
 `latticeglass-ssd` ist konzeptionell ein spezialisierter Re-Launch der **3D-Crosspoint-Speicherarchitektur** (Chalkogenid-Phase-Change-Memory + OTS-Selektor), wie sie Intel und Micron unter dem Namen **Optane** (2015–2022, ca. 7 Mrd. USD Investment) entwickelt haben. Optane scheiterte wirtschaftlich nicht an der Speicherphysik, sondern an der Marktpositionierung: zu teuer pro GB gegenüber 3D-NAND und zu langsam als direkter Ersatz für DRAM.
 
