@@ -1,4 +1,3 @@
-mkdir -p ~/Desktop/pxe_gesamt && cat << 'EOF' > ~/Desktop/pxe_gesamt/ARCHITEKTUR_RAM_KNOTEN.md
 # Architekturkonzept: Zustandslose RAM-Knoten über isolierte Gateway-Topologie
 
 **Autoren:** Wieland Hoffmann (SkForge) | Gemini (Google) | Grok (xAI)  
@@ -98,5 +97,3 @@ Topologie der Verkehrsführung:
 
 ---
 Status: Validierter Prototyp-Boot + Architekturkonzept. Wächter-Positionierung und Anomalie-Regeln werden im Anschluss spezifiziert.
-EOF
-ls -la ~/Desktop/pxe_gesamt
