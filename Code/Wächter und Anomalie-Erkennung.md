@@ -1,42 +1,163 @@
 # Konzept und Implementierung des Wächters unter Linux
 
-**Architects:** Wieland Hoffmann (Human Core), Gemini (Machine Core), Grok (xAI)  
+**Architects:** Wieland Hoffmann, Gemini, Gemini Google, Grok AI  
 **Status:** Aktiver Entwicklungsstand / freigegebener Erkennungs-Kern (Raw-Socket & Grobfilter)
 
 ## 1. Aktuelle Architektur (Erkennung & Live-Lauscher)
 
 - **Live-Erfassung (`waechter_lauscher.py`):** Lauscht über Raw-Sockets (`Ethernet -> IPv4 -> TCP/UDP`) auf der konfigurierten Netzwerkschnittstelle (z. B. `eno2`) und übergibt die relevanten Paketdaten (`src_ip`, `dst_ip`, `dst_port`, `proto`, `payload`, `iface`) an `pruefe_event`. Treffer werden ausgegeben und geloggt, ohne den laufenden Betrieb zu unterbrechen.
 - **Vorfilter und Payload-Kopplung (`waechter_kern1_grobfilter.py`):** Häufiger Alltagsverkehr (`22`, `53`, `80`, `443`, `8080`) ist aus der Alarm-Portliste entfernt. Ports `445`, `1900` (SSDP/UPnP) und `6667` sind an Payload-Treffer gekoppelt, um harmloses Netzwerkkrausen zu filtern. Eine Sperrzeit (`15 s`) und ein Thread-Lock verhindern doppeltes Fluten des Logs.
-- **Logging & Dual-OS-Betrieb:** Alarme werden in `waechter_alarm.log` auf dem jeweiligen Desktop/Schreibtisch geschrieben. Die doppelten bzw. getrennten Log-Strukturen sind bewusst so ausgelegt, damit beim Wechsel zwischen mehreren Betriebssystemen auf dem Rechner weiterhin auf die Logs zugegriffen werden kann.
+- **Logging & zwei Betriebssysteme:** Auf dem Rechner sind zwei Betriebssysteme im Einsatz, und die doppelten Log-Ausgaben / -Pfade (`waechter_alarm.log` auf dem jeweiligen Desktop/Schreibtisch sowie die doppelten Log-Strukturen im Code) sind bewusst so beibehalten. So lässt sich beim Wechsel zwischen den beiden Betriebssystemen auf dem Rechner jeweils weiter auf die Logs zugreifen, ohne dass etwas geglättet oder abgeschnitten wird.
 
 ## 2. Anpassung für weitere Betriebssysteme und Rechner
 
 - **Schnittstelle (`IFACE`):** An die Netzwerkkarte des jeweiligen Systems anpassen (z. B. `eno2`).
-- **Log-Pfad:** Nutzt die Home-/Desktop-Erkennung bzw. den jeweils vorgesehenen Zielpfad.
+- **Log-Pfad:** Nutzt die Home-/Desktop-Erkennung bzw. den jeweils vorgesehenen Zielpfad auf dem jeweiligen Betriebssystem.
 - **IP-Ranges:** Bei Bedarf im Lauscher ergänzen.
 
 ---
 
 # Concept and Implementation of the Watchdog under Linux
 
-**Architects:** Wieland Hoffmann (Human Core), Gemini (Machine Core), Grok (xAI)  
+**Architects:** Wieland Hoffmann, Gemini, Gemini Google, Grok AI  
 **Status:** Active development state / approved detection core (Raw Socket & Coarse Filter)
 
 ## 1. Current Architecture (Detection & Live Listener)
 
 - **Live Capture (`waechter_lauscher.py`):** Captures traffic via raw sockets (`Ethernet -> IPv4 -> TCP/UDP`) on the configured network interface (e.g., `eno2`) and passes `src_ip`, `dst_ip`, `dst_port`, `proto`, `payload`, and `iface` to `pruefe_event`. Alerts are printed and logged without interrupting operation.
 - **Pre-Filter & Payload Coupling (`waechter_kern1_grobfilter.py`):** Routine ports (`22`, `53`, `80`, `443`, `8080`) are excluded from the alert port list. Ports `445`, `1900` (SSDP/UPnP), and `6667` are tied to payload matches to suppress benign network noise. A cooldown (`15 s`) and thread lock prevent log flooding.
-- **Logging & Dual-OS Operation:** Alerts are written to `waechter_alarm.log` on the respective desktop/Schreibtisch. Redundant or separate logging paths are intentional so logs remain accessible when switching between operating systems on the machine.
+- **Logging & Two Operating Systems:** Two operating systems are run on the machine, and the duplicate log outputs / paths (`waechter_alarm.log` on the respective desktop/Schreibtisch as well as the duplicate logging structures in the code) are intentionally kept as they are. This ensures logs remain readable when switching between the two operating systems on the machine without smoothing or removing anything.
 
 ## 2. Adaptation for Additional Operating Systems and Hosts
 
 - **Interface (`IFACE`):** Set to match the target machine's network adapter (e.g., `eno2`).
-- **Log Path:** Uses home/desktop detection or the configured target path.
+- **Log Path:** Uses home/desktop detection or the configured target path on each operating system.
 - **IP Ranges:** Can be added in the listener if needed.
 
+- #!/usr/bin/env python3
+"""
+waechter_lauscher.py
+Live-Paketlauscher fuer eno2, der Pakete an waechter_kern1_grobfilter.py uebergibt.
+"""
+
+from __future__ import annotations
+
+import socket
+import struct
+import sys
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+from waechter_kern1_grobfilter import pruefe_event
+
+IFACE = "eno2"
+
+LOG_FILE = Path("/home/hauptrechner/Schreibtisch/waechter_alarm.log")
 
 
-#!/usr/bin/env python3
+def logge_zentral(text: str) -> None:
+    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with LOG_FILE.open("a", encoding="utf-8") as f:
+        f.write(text.rstrip("\n") + "\n")
+        f.flush()
+
+LOG_FILE = Path("/home/hauptrechner/Schreibtisch/waechter_alarm.log")
+
+
+def schreibe_alarm_log(treffer: dict) -> None:
+    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    zeile = (
+        f"[{treffer.get('ts', '')}] "
+        f"[{treffer.get('kern', '')}] "
+        f"[{treffer.get('grund', '')}] "
+        f"{treffer.get('src_ip', '')} -> "
+        f"{treffer.get('dst_ip', '')}:{treffer.get('dst_port', '')} "
+        f"({treffer.get('proto', '')}, {treffer.get('iface', '')})\n"
+    )
+    with LOG_FILE.open("a", encoding="utf-8") as f:
+        f.write(zeile)
+
+
+
+
+def lausche_live(iface: str = IFACE) -> None:
+    sock = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.ntohs(0x0003))
+    sock.bind((iface, 0))
+    print(f"Lausche live auf {iface}... (Beenden mit Strg+C)", flush=True)
+
+    while True:
+        raw, _ = sock.recvfrom(65535)
+        if len(raw) < 34:
+            continue
+
+        ethertype = struct.unpack("!H", raw[12:14])[0]
+        if ethertype != 0x0800:
+            continue
+
+        ihl = (raw[14] & 0x0F) * 4
+        if ihl < 20 or len(raw) < 14 + ihl + 4:
+            continue
+
+        proto_num = raw[23]
+        src_ip = socket.inet_ntoa(raw[26:30])
+        dst_ip = socket.inet_ntoa(raw[30:34])
+        l4 = 14 + ihl
+
+        try:
+            if proto_num == 6:
+                hdr = raw[l4 : l4 + 16]
+                if len(hdr) < 16:
+                    continue
+                src_port, dst_port, _, doff_res = struct.unpack("!HHII", hdr)
+                data_off = ((doff_res >> 28) & 0x0F) * 4
+                if data_off < 20 or len(raw) < l4 + data_off:
+                    continue
+                payload = raw[l4 + data_off :]
+                treffer = pruefe_event(
+                    {
+                        "src_ip": src_ip,
+                        "dst_ip": dst_ip,
+                        "dst_port": dst_port,
+                        "proto": "TCP",
+                        "iface": iface,
+                        "payload": payload,
+                    }
+                )
+                if treffer:
+                    msg = f"ALARM: {treffer}"; logge_zentral(msg); print(msg, flush=True)
+
+            elif proto_num == 17:
+                uhdr = raw[l4 : l4 + 8]
+                if len(uhdr) < 8:
+                    continue
+                src_port, dst_port = struct.unpack("!HH", uhdr[:4])
+                payload = raw[l4 + 8 :]
+                treffer = pruefe_event(
+                    {
+                        "src_ip": src_ip,
+                        "dst_ip": dst_ip,
+                        "dst_port": dst_port,
+                        "proto": "UDP",
+                        "iface": iface,
+                        "payload": payload,
+                    }
+                )
+                if treffer:
+                    msg = f"ALARM: {treffer}"; logge_zentral(msg); print(msg, flush=True)
+        except struct.error:
+            continue
+
+
+if __name__ == "__main__":
+    try:
+        lausche_live()
+    except KeyboardInterrupt:
+        print("\nLauscher beendet.", flush=True)
+
+  #!/usr/bin/env python3
 """
 waechter_kern1_grobfilter.py
 Kern/Thread 1: Schneller Grobfilter fuer offensichtliches Malware-Rauschen
@@ -366,131 +487,4 @@ STANDARD_KERN1 = GrobFilterKern1()
 
 def pruefe_event(event: Any) -> Optional[Dict[str, Any]]:
     """Direkte Einstiegsfunktion fuer waechter_lauscher.py."""
-    return STANDARD_KERN1.pruefe_event(event
-
-___________________________________________________________________________________________________________________________________________________________________________________________
-
-#!/usr/bin/env python3
-"""
-waechter_lauscher.py
-Live-Paketlauscher fuer eno2, der Pakete an waechter_kern1_grobfilter.py uebergibt.
-"""
-
-from __future__ import annotations
-
-import socket
-import struct
-import sys
-from pathlib import Path
-
-BASE_DIR = Path(__file__).resolve().parent
-if str(BASE_DIR) not in sys.path:
-    sys.path.insert(0, str(BASE_DIR))
-
-from waechter_kern1_grobfilter import pruefe_event
-
-IFACE = "eno2"
-
-LOG_FILE = Path("/home/hauptrechner/Schreibtisch/waechter_alarm.log")
-
-
-def logge_zentral(text: str) -> None:
-    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    with LOG_FILE.open("a", encoding="utf-8") as f:
-        f.write(text.rstrip("\n") + "\n")
-        f.flush()
-
-LOG_FILE = Path("/home/hauptrechner/Schreibtisch/waechter_alarm.log")
-
-
-def schreibe_alarm_log(treffer: dict) -> None:
-    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    zeile = (
-        f"[{treffer.get('ts', '')}] "
-        f"[{treffer.get('kern', '')}] "
-        f"[{treffer.get('grund', '')}] "
-        f"{treffer.get('src_ip', '')} -> "
-        f"{treffer.get('dst_ip', '')}:{treffer.get('dst_port', '')} "
-        f"({treffer.get('proto', '')}, {treffer.get('iface', '')})\n"
-    )
-    with LOG_FILE.open("a", encoding="utf-8") as f:
-        f.write(zeile)
-
-
-
-
-def lausche_live(iface: str = IFACE) -> None:
-    sock = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.ntohs(0x0003))
-    sock.bind((iface, 0))
-    print(f"Lausche live auf {iface}... (Beenden mit Strg+C)", flush=True)
-
-    while True:
-        raw, _ = sock.recvfrom(65535)
-        if len(raw) < 34:
-            continue
-
-        ethertype = struct.unpack("!H", raw[12:14])[0]
-        if ethertype != 0x0800:
-            continue
-
-        ihl = (raw[14] & 0x0F) * 4
-        if ihl < 20 or len(raw) < 14 + ihl + 4:
-            continue
-
-        proto_num = raw[23]
-        src_ip = socket.inet_ntoa(raw[26:30])
-        dst_ip = socket.inet_ntoa(raw[30:34])
-        l4 = 14 + ihl
-
-        try:
-            if proto_num == 6:
-                hdr = raw[l4 : l4 + 16]
-                if len(hdr) < 16:
-                    continue
-                src_port, dst_port, _, doff_res = struct.unpack("!HHII", hdr)
-                data_off = ((doff_res >> 28) & 0x0F) * 4
-                if data_off < 20 or len(raw) < l4 + data_off:
-                    continue
-                payload = raw[l4 + data_off :]
-                treffer = pruefe_event(
-                    {
-                        "src_ip": src_ip,
-                        "dst_ip": dst_ip,
-                        "dst_port": dst_port,
-                        "proto": "TCP",
-                        "iface": iface,
-                        "payload": payload,
-                    }
-                )
-                if treffer:
-                    msg = f"ALARM: {treffer}"; logge_zentral(msg); print(msg, flush=True)
-
-            elif proto_num == 17:
-                uhdr = raw[l4 : l4 + 8]
-                if len(uhdr) < 8:
-                    continue
-                src_port, dst_port = struct.unpack("!HH", uhdr[:4])
-                payload = raw[l4 + 8 :]
-                treffer = pruefe_event(
-                    {
-                        "src_ip": src_ip,
-                        "dst_ip": dst_ip,
-                        "dst_port": dst_port,
-                        "proto": "UDP",
-                        "iface": iface,
-                        "payload": payload,
-                    }
-                )
-                if treffer:
-                    msg = f"ALARM: {treffer}"; logge_zentral(msg); print(msg, flush=True)
-        except struct.error:
-            continue
-
-
-if __name__ == "__main__":
-    try:
-        lausche_live()
-    except KeyboardInterrupt:
-        print("\nLauscher beendet.", flush=True)
-
-
+    return STANDARD_KERN1.pruefe_event(event)      
