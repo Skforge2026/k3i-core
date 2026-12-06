@@ -1675,3 +1675,38 @@ pub fn system_reboot() -> io::Result<()> {
     let _ = Command::new("reboot").status()?;
     Ok(())
 }
+
+```markdown
+---
+
+## English
+
+**K3i-Watchdog** is a Rust-based Linux system watchdog that detects suspicious files and processes, isolates them in a forensically sound manner, and guides the system through a controlled recovery cycle.
+
+The core principle is **“The human decides”**: the tool never deletes anything on its own. Findings are sealed, and after a maximum of two cleaning runs the system escalates to recovery mode.
+
+### Key Principles
+- No autonomous deletion – suspicious files are isolated and accompanied by a clear-text report
+- Maximum of two cleaning runs, then recovery escalation
+- Crash-safe state machine (atomic writes, survives power loss)
+- Evidence preservation (quarantine + metadata + sealed logs)
+- Human-in-the-loop via a 15-second PIN override window before any intervention
+
+### Known Limitations (v0.1.0)
+- USB isolation can occasionally lock input devices (keyboard/mouse)
+- Double file scan path currently exists (functional, but produces some duplicate log entries)
+- Automatic package reinstallation is intentionally disabled
+
+### Build & Run
+```bash
+cargo build --release
+sudo ./target/release/k3i-watchdog
+```
+
+Environment variables: `K3I_SCAN_ROOT`, `K3I_ADMIN_PIN_HASH`, `K3I_RECOVERY_ID`, `K3I_BOOT_TARGET`
+
+---
+
+**Part of the K3I-Core project**  
+Human Core: Wieland Hoffmann · Machine Core: Gemini + Grok (xAI)
+```
